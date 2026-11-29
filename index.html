@@ -1615,205 +1615,6 @@
       toastTimeout = setTimeout(() => el.classList.add("hidden"), 3000);
     }
 
-    /* ==================== 축제 기본 배경음악 (GitHub bgm.mp3 / bgm.m4a 우선 + 내장 멜로디 백업) ==================== */
-    const AppBgm = {
-      audio: null,
-      usingExternalFile: false,
-      ctx: null,
-      enabled: true,
-      userMuted: false,
-      timer: null,
-      step: 0,
-      melody: [
-        523.25, 0, 659.25, 783.99, 1046.50, 0, 783.99, 659.25,
-        880.00, 0, 1046.50, 880.00, 783.99, 0, 659.25, 0,
-        698.46, 0, 880.00, 1046.50, 987.77, 0, 783.99, 587.33,
-        659.25, 783.99, 880.00, 987.77, 1046.50, 0, 0, 0
-      ],
-      bass: [
-        261.63, 0, 329.63, 0, 261.63, 0, 392.00, 0,
-        220.00, 0, 261.63, 0, 329.63, 0, 261.63, 0,
-        174.61, 0, 220.00, 0, 196.00, 0, 246.94, 0,
-        261.63, 0, 196.00, 0, 261.63, 0, 0, 0
-      ]
-    };
-
-    function updateAppBgmButtons() {
-      document.querySelectorAll(".app-bgm-toggle-btn").forEach(btn => {
-        if (AppBgm.enabled) {
-          btn.textContent = "🔊 BGM ON";
-          btn.classList.remove("bg-slate-100", "text-slate-600", "bg-white/90", "border-amber-300", "border-slate-200");
-          btn.classList.add("bg-amber-500", "text-white", "border-amber-600");
-        } else {
-          btn.textContent = "🔇 BGM OFF";
-          btn.classList.remove("bg-amber-500", "text-white", "border-amber-600");
-          btn.classList.add("bg-white/90", "text-slate-600", "border-amber-300");
-        }
-      });
-    }
-
-    function setupExternalBgmAudio() {
-      if (AppBgm.audio) return AppBgm.audio;
-      const candidates = ["./bgm.mp3", "./bgm.m4a", "./bgm.wav", "./bgm.ogg"];
-      let idx = 0;
-      const audio = new Audio();
-      audio.loop = true;
-      audio.volume = 0.65;
-      audio.preload = "auto";
-      AppBgm.usingExternalFile = true;
-
-      audio.onerror = () => {
-        idx++;
-        if (idx < candidates.length) {
-          audio.src = candidates[idx];
-        } else {
-          AppBgm.usingExternalFile = false;
-          if (AppBgm.enabled && !AppBgm.timer) {
-            startFallbackSynthTimer();
-          }
-        }
-      };
-
-      audio.src = candidates[0];
-      AppBgm.audio = audio;
-      return audio;
-    }
-
-    function initDefaultAutoBgm() {
-      AppBgm.enabled = true;
-      AppBgm.userMuted = false;
-      updateAppBgmButtons();
-      startAppBgm(true);
-
-      const unlockOnFirstInteraction = () => {
-        if (AppBgm.enabled && !AppBgm.userMuted) {
-          startAppBgm(true);
-        }
-        document.removeEventListener("pointerdown", unlockOnFirstInteraction);
-        document.removeEventListener("touchstart", unlockOnFirstInteraction);
-        document.removeEventListener("keydown", unlockOnFirstInteraction);
-      };
-      document.addEventListener("pointerdown", unlockOnFirstInteraction, { once: true });
-      document.addEventListener("touchstart", unlockOnFirstInteraction, { once: true });
-      document.addEventListener("keydown", unlockOnFirstInteraction, { once: true });
-    }
-
-    function playBgmStep() {
-      if (!AppBgm.enabled || !AppBgm.ctx || AppBgm.usingExternalFile) return;
-      if (AppBgm.ctx.state === "suspended") {
-        AppBgm.ctx.resume().catch(() => {});
-      }
-      const now = AppBgm.ctx.currentTime;
-      const idx = AppBgm.step % AppBgm.melody.length;
-      const mFreq = AppBgm.melody[idx];
-      const bFreq = AppBgm.bass[idx];
-
-      if (mFreq > 0) {
-        const osc = AppBgm.ctx.createOscillator();
-        const gain = AppBgm.ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(mFreq, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.055, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-        osc.connect(gain);
-        gain.connect(AppBgm.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.3);
-      }
-
-      if (bFreq > 0) {
-        const bOsc = AppBgm.ctx.createOscillator();
-        const bGain = AppBgm.ctx.createGain();
-        bOsc.type = "triangle";
-        bOsc.frequency.setValueAtTime(bFreq, now);
-        bGain.gain.setValueAtTime(0.001, now);
-        bGain.gain.linearRampToValueAtTime(0.032, now + 0.02);
-        bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
-        bOsc.connect(bGain);
-        bGain.connect(AppBgm.ctx.destination);
-        bOsc.start(now);
-        bOsc.stop(now + 0.36);
-      }
-
-      AppBgm.step++;
-    }
-
-    function startFallbackSynthTimer() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        if (!AppBgm.ctx) AppBgm.ctx = new AudioCtx();
-        if (AppBgm.ctx.state === "suspended") {
-          AppBgm.ctx.resume().catch(() => {});
-        }
-        if (!AppBgm.timer) {
-          playBgmStep();
-          AppBgm.timer = setInterval(playBgmStep, 260);
-        }
-      } catch (e) {}
-    }
-
-    function startAppBgm(silent = false) {
-      AppBgm.enabled = true;
-      AppBgm.userMuted = false;
-      updateAppBgmButtons();
-
-      const audio = setupExternalBgmAudio();
-      if (AppBgm.usingExternalFile && audio) {
-        const p = audio.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {
-            if (!AppBgm.usingExternalFile) startFallbackSynthTimer();
-          });
-        }
-      } else {
-        startFallbackSynthTimer();
-      }
-      if (!silent) showToast("🎵 축제 배경음악이 켜졌습니다.");
-    }
-
-    function stopAppBgm(silent = false) {
-      AppBgm.enabled = false;
-      AppBgm.userMuted = true;
-      if (AppBgm.audio) {
-        AppBgm.audio.pause();
-      }
-      if (AppBgm.timer) {
-        clearInterval(AppBgm.timer);
-        AppBgm.timer = null;
-      }
-      updateAppBgmButtons();
-      if (!silent) showToast("🔇 배경음악이 꺼졌습니다.");
-    }
-
-    function toggleAppBgm() {
-      if (AppBgm.enabled) {
-        stopAppBgm(false);
-      } else {
-        startAppBgm(false);
-      }
-    }
-
-    function handleStartFestivalClick() {
-      if (AppBgm.enabled && !AppBgm.userMuted) {
-        startAppBgm(true);
-      }
-      switchView("view-guide");
-    }
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        if (AppBgm.audio) AppBgm.audio.pause();
-        if (AppBgm.timer) {
-          clearInterval(AppBgm.timer);
-          AppBgm.timer = null;
-        }
-      } else if (!document.hidden && AppBgm.enabled && !AppBgm.userMuted) {
-        startAppBgm(true);
-      }
-    });
-
     let isQrScanHandling = false;
 
     function openQrScannerModal() {
@@ -2069,6 +1870,205 @@
         }
       });
     }
+
+    /* ==================== 축제 기본 배경음악 (GitHub bgm.mp3 / bgm.m4a 우선 + 내장 멜로디 백업) ==================== */
+    const AppBgm = {
+      audio: null,
+      usingExternalFile: false,
+      ctx: null,
+      enabled: true,
+      userMuted: false,
+      timer: null,
+      step: 0,
+      melody: [
+        523.25, 0, 659.25, 783.99, 1046.50, 0, 783.99, 659.25,
+        880.00, 0, 1046.50, 880.00, 783.99, 0, 659.25, 0,
+        698.46, 0, 880.00, 1046.50, 987.77, 0, 783.99, 587.33,
+        659.25, 783.99, 880.00, 987.77, 1046.50, 0, 0, 0
+      ],
+      bass: [
+        261.63, 0, 329.63, 0, 261.63, 0, 392.00, 0,
+        220.00, 0, 261.63, 0, 329.63, 0, 261.63, 0,
+        174.61, 0, 220.00, 0, 196.00, 0, 246.94, 0,
+        261.63, 0, 196.00, 0, 261.63, 0, 0, 0
+      ]
+    };
+
+    function updateAppBgmButtons() {
+      document.querySelectorAll(".app-bgm-toggle-btn").forEach(btn => {
+        if (AppBgm.enabled) {
+          btn.textContent = "🔊 BGM ON";
+          btn.classList.remove("bg-slate-100", "text-slate-600", "bg-white/90", "border-amber-300", "border-slate-200");
+          btn.classList.add("bg-amber-500", "text-white", "border-amber-600");
+        } else {
+          btn.textContent = "🔇 BGM OFF";
+          btn.classList.remove("bg-amber-500", "text-white", "border-amber-600");
+          btn.classList.add("bg-white/90", "text-slate-600", "border-amber-300");
+        }
+      });
+    }
+
+    function setupExternalBgmAudio() {
+      if (AppBgm.audio) return AppBgm.audio;
+      const candidates = ["./bgm.mp3", "./bgm.m4a", "./bgm.wav", "./bgm.ogg"];
+      let idx = 0;
+      const audio = new Audio();
+      audio.loop = true;
+      audio.volume = 0.65;
+      audio.preload = "auto";
+      AppBgm.usingExternalFile = true;
+
+      audio.onerror = () => {
+        idx++;
+        if (idx < candidates.length) {
+          audio.src = candidates[idx];
+        } else {
+          AppBgm.usingExternalFile = false;
+          if (AppBgm.enabled && !AppBgm.timer) {
+            startFallbackSynthTimer();
+          }
+        }
+      };
+
+      audio.src = candidates[0];
+      AppBgm.audio = audio;
+      return audio;
+    }
+
+    function initDefaultAutoBgm() {
+      AppBgm.enabled = true;
+      AppBgm.userMuted = false;
+      updateAppBgmButtons();
+      startAppBgm(true);
+
+      const unlockOnFirstInteraction = () => {
+        if (AppBgm.enabled && !AppBgm.userMuted) {
+          startAppBgm(true);
+        }
+        document.removeEventListener("pointerdown", unlockOnFirstInteraction);
+        document.removeEventListener("touchstart", unlockOnFirstInteraction);
+        document.removeEventListener("keydown", unlockOnFirstInteraction);
+      };
+      document.addEventListener("pointerdown", unlockOnFirstInteraction, { once: true });
+      document.addEventListener("touchstart", unlockOnFirstInteraction, { once: true });
+      document.addEventListener("keydown", unlockOnFirstInteraction, { once: true });
+    }
+
+    function playBgmStep() {
+      if (!AppBgm.enabled || !AppBgm.ctx || AppBgm.usingExternalFile) return;
+      if (AppBgm.ctx.state === "suspended") {
+        AppBgm.ctx.resume().catch(() => {});
+      }
+      const now = AppBgm.ctx.currentTime;
+      const idx = AppBgm.step % AppBgm.melody.length;
+      const mFreq = AppBgm.melody[idx];
+      const bFreq = AppBgm.bass[idx];
+
+      if (mFreq > 0) {
+        const osc = AppBgm.ctx.createOscillator();
+        const gain = AppBgm.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(mFreq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.055, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+        osc.connect(gain);
+        gain.connect(AppBgm.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+
+      if (bFreq > 0) {
+        const bOsc = AppBgm.ctx.createOscillator();
+        const bGain = AppBgm.ctx.createGain();
+        bOsc.type = "triangle";
+        bOsc.frequency.setValueAtTime(bFreq, now);
+        bGain.gain.setValueAtTime(0.001, now);
+        bGain.gain.linearRampToValueAtTime(0.032, now + 0.02);
+        bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+        bOsc.connect(bGain);
+        bGain.connect(AppBgm.ctx.destination);
+        bOsc.start(now);
+        bOsc.stop(now + 0.36);
+      }
+
+      AppBgm.step++;
+    }
+
+    function startFallbackSynthTimer() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!AppBgm.ctx) AppBgm.ctx = new AudioCtx();
+        if (AppBgm.ctx.state === "suspended") {
+          AppBgm.ctx.resume().catch(() => {});
+        }
+        if (!AppBgm.timer) {
+          playBgmStep();
+          AppBgm.timer = setInterval(playBgmStep, 260);
+        }
+      } catch (e) {}
+    }
+
+    function startAppBgm(silent = false) {
+      AppBgm.enabled = true;
+      AppBgm.userMuted = false;
+      updateAppBgmButtons();
+
+      const audio = setupExternalBgmAudio();
+      if (AppBgm.usingExternalFile && audio) {
+        const p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            if (!AppBgm.usingExternalFile) startFallbackSynthTimer();
+          });
+        }
+      } else {
+        startFallbackSynthTimer();
+      }
+      if (!silent) showToast("🎵 축제 배경음악이 켜졌습니다.");
+    }
+
+    function stopAppBgm(silent = false) {
+      AppBgm.enabled = false;
+      AppBgm.userMuted = true;
+      if (AppBgm.audio) {
+        AppBgm.audio.pause();
+      }
+      if (AppBgm.timer) {
+        clearInterval(AppBgm.timer);
+        AppBgm.timer = null;
+      }
+      updateAppBgmButtons();
+      if (!silent) showToast("🔇 배경음악이 꺼졌습니다.");
+    }
+
+    function toggleAppBgm() {
+      if (AppBgm.enabled) {
+        stopAppBgm(false);
+      } else {
+        startAppBgm(false);
+      }
+    }
+
+    function handleStartFestivalClick() {
+      if (AppBgm.enabled && !AppBgm.userMuted) {
+        startAppBgm(true);
+      }
+      switchView("view-guide");
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (AppBgm.audio) AppBgm.audio.pause();
+        if (AppBgm.timer) {
+          clearInterval(AppBgm.timer);
+          AppBgm.timer = null;
+        }
+      } else if (!document.hidden && AppBgm.enabled && !AppBgm.userMuted) {
+        startAppBgm(true);
+      }
+    });
 
     function populateStaffSelect() {
       const sel = document.getElementById("login-staff-select");
@@ -2619,6 +2619,29 @@
       }
     }
 
+    function openTeamModal(idx) {
+      const t = AppState.teams[idx];
+      if (!t) return;
+      document.getElementById("tm-order-badge").textContent = `학생 공연 ${idx + 1}번`;
+      document.getElementById("tm-category").textContent = t.category || "공연";
+      document.getElementById("tm-name").textContent = t.name;
+      document.getElementById("tm-song").textContent = t.song ? `🎵 ${t.song}` : "";
+      document.getElementById("tm-members-box").classList.remove("hidden");
+      document.getElementById("tm-members").textContent = t.members || "전체 팀원 명단";
+      document.getElementById("tm-intro").textContent = t.intro || "";
+
+      const wrap = document.getElementById("tm-photo-wrap");
+      const img = document.getElementById("tm-photo-img");
+      img.src = "";
+      if (t.photo) {
+        img.src = t.photo;
+        wrap.classList.remove("hidden");
+      } else {
+        wrap.classList.add("hidden");
+      }
+      document.getElementById("team-modal").classList.remove("hidden");
+    }
+
     function renderCheersList() {
       const box = document.getElementById("cheer-list");
       if (!box) return;
@@ -2663,14 +2686,14 @@
 
     function openAdminGate() {
       const pwInput = document.getElementById("admin-gate-pw");
-      const modal = document.getElementById("admin-gate-modal");
+      const gateModal = document.getElementById("admin-gate-modal");
       if (pwInput) pwInput.value = "";
-      if (modal) modal.classList.remove("hidden");
-      setTimeout(() => pwInput?.focus(), 60);
+      if (gateModal) gateModal.classList.remove("hidden");
     }
 
     function verifyAdminGate() {
-      const input = (document.getElementById("admin-gate-pw")?.value || "").trim();
+      const pwInput = document.getElementById("admin-gate-pw");
+      const input = (pwInput ? pwInput.value : "").trim();
       const master = localStorage.getItem("sh_admin_master_pw") || "admin2026";
       if (input !== master && input !== "admin2026") {
         showToast("❌ 총괄 운영본부 비밀번호가 올바르지 않습니다.");
@@ -2682,30 +2705,30 @@
     }
 
     function initAdminPanels() {
-      const targetInput = document.getElementById("adm-target-stamps-input");
-      const gasInput = document.getElementById("adm-gas-url-input");
-      if (targetInput) targetInput.value = AppState.targetStamps;
-      if (gasInput) gasInput.value = getGasUrl();
-      renderAdminStatsPanels();
-      initAdminQrPanel();
-      renderAdminBoothsEditor();
-      renderAdminRosterEditor();
-      renderAdminTeamsEditor();
-      renderAdminPasswordResetList();
+      const tInput = document.getElementById("adm-target-stamps-input");
+      const gInput = document.getElementById("adm-gas-url-input");
+      if (tInput) tInput.value = AppState.targetStamps;
+      if (gInput) gInput.value = getGasUrl();
+      try { renderAdminStatsPanels(); } catch (e) {}
+      try { initAdminQrPanel(); } catch (e) {}
+      try { renderAdminBoothsEditor(); } catch (e) {}
+      try { renderAdminRosterEditor(); } catch (e) {}
+      try { renderAdminTeamsEditor(); } catch (e) {}
+      try { renderAdminPasswordResetList(); } catch (e) {}
     }
 
     function switchAdminMainTab(num) {
       document.getElementById("adm-panel-part1")?.classList.toggle("hidden", num !== 1);
       document.getElementById("adm-panel-part2")?.classList.toggle("hidden", num !== 2);
-      const t1 = document.getElementById("adm-main-tab-1");
-      const t2 = document.getElementById("adm-main-tab-2");
-      if (t1) {
-        t1.className = num === 1
+      const tab1 = document.getElementById("adm-main-tab-1");
+      const tab2 = document.getElementById("adm-main-tab-2");
+      if (tab1) {
+        tab1.className = num === 1
           ? "py-2 rounded-xl text-xs font-black bg-white text-slate-900 shadow-2xs"
           : "py-2 rounded-xl text-xs font-bold text-slate-600";
       }
-      if (t2) {
-        t2.className = num === 2
+      if (tab2) {
+        tab2.className = num === 2
           ? "py-2 rounded-xl text-xs font-black bg-white text-slate-900 shadow-2xs"
           : "py-2 rounded-xl text-xs font-bold text-slate-600";
       }
@@ -3026,7 +3049,7 @@
           <html lang="ko">
           <head>
             <meta charset="UTF-8" />
-            <title>2026 신흥여자중학교 은행꿈나무 축제 - 28개 부스 QR 코드 인쇄 (한 줄 2개)</title>
+            <title>2026 신흥여자중학교 은행꿈나무 축제 - 28개 부스 QR 코드 인쇄</title>
             <style>
               body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 16px; color: #0f172a; }
               .header { text-align: center; margin-bottom: 16px; border-bottom: 2px solid #f59e0b; padding-bottom: 10px; }
@@ -3312,13 +3335,11 @@
         pPrev.classList.add("hidden");
       }
 
-      const mcNameInput = document.getElementById("adm-mc-names");
-      const mcMsgInput = document.getElementById("adm-mc-message");
+      document.getElementById("adm-mc-names").value = AppState.mcInfo?.names || "";
+      document.getElementById("adm-mc-message").value = AppState.mcInfo?.message || "";
       const mcPrev = document.getElementById("adm-mc-preview");
-      if (mcNameInput) mcNameInput.value = AppState.mcInfo.names || "";
-      if (mcMsgInput) mcMsgInput.value = AppState.mcInfo.message || "";
       if (mcPrev) {
-        if (AppState.mcInfo.photo) {
+        if (AppState.mcInfo?.photo) {
           mcPrev.src = AppState.mcInfo.photo;
           mcPrev.classList.remove("hidden");
         } else {
@@ -3401,6 +3422,7 @@
       event.target.value = "";
       if (!file) return;
       const dataUrl = await compressImageFileToDataUrl(file, 440);
+      if (!AppState.mcInfo) AppState.mcInfo = { names: "", message: "", photo: "" };
       AppState.mcInfo.photo = dataUrl;
       localStorage.setItem("sh_mc_info", JSON.stringify(AppState.mcInfo));
       renderAdminTeamsEditor();
@@ -3408,6 +3430,7 @@
     }
 
     async function deleteMcPhotoAdmin() {
+      if (!AppState.mcInfo) AppState.mcInfo = { names: "", message: "", photo: "" };
       AppState.mcInfo.photo = "";
       localStorage.setItem("sh_mc_info", JSON.stringify(AppState.mcInfo));
       renderAdminTeamsEditor();
@@ -3438,17 +3461,13 @@
       AppState.principalInfo.title = document.getElementById("adm-principal-title").value.trim() || "교장선생님 인사말";
       AppState.principalInfo.message = document.getElementById("adm-principal-message").value.trim();
 
-      const mcNameEl = document.getElementById("adm-mc-names");
-      const mcMsgEl = document.getElementById("adm-mc-message");
-      if (mcNameEl) AppState.mcInfo.names = mcNameEl.value.trim();
-      if (mcMsgEl) AppState.mcInfo.message = mcMsgEl.value.trim();
-      localStorage.setItem("sh_mc_info", JSON.stringify(AppState.mcInfo));
+      if (!AppState.mcInfo) AppState.mcInfo = { names: "", message: "", photo: "" };
+      AppState.mcInfo.names = (document.getElementById("adm-mc-names")?.value || "").trim();
+      AppState.mcInfo.message = (document.getElementById("adm-mc-message")?.value || "").trim();
+      AppState.principalInfo.mcInfo = AppState.mcInfo;
 
-      const combinedPrincipalPayload = {
-        ...AppState.principalInfo,
-        mcInfo: AppState.mcInfo
-      };
-      localStorage.setItem("sh_principal_info", JSON.stringify(combinedPrincipalPayload));
+      localStorage.setItem("sh_principal_info", JSON.stringify(AppState.principalInfo));
+      localStorage.setItem("sh_mc_info", JSON.stringify(AppState.mcInfo));
 
       AppState.teams = AppState.teams.slice(0, 14).map((t, idx) => ({
         order: idx + 1,
@@ -3463,11 +3482,11 @@
       renderPart2View();
 
       try {
-        await postToGas({ action: "saveSettings", principalInfoJson: JSON.stringify(combinedPrincipalPayload) });
+        await postToGas({ action: "saveSettings", principalInfoJson: JSON.stringify(AppState.principalInfo) });
         await postToGas({ action: "saveTeamsBulk", teams: AppState.teams });
       } catch (e) {}
 
-      if (!silent) showToast("✅ 2부 공연 · 사회자 · 교장선생님 인사말이 저장되었습니다.");
+      if (!silent) showToast("✅ 2부 공연 · 사회자 · 교장선생님 인사말이 모두 저장되었습니다.");
     }
 
     async function saveAdminMasterPasscode() {
